@@ -136,5 +136,39 @@ class NoLegalComments(unittest.TestCase):
         self.assertEqual(css("a{b:c}/*! license */"), "a{b:c}")
 
 
+class JsComments(unittest.TestCase):
+    """minify_js is string and regex aware; regex quotes used to desync it."""
+
+    def test_line_and_block_comments_dropped(self):
+        out = minify.minify_js("const a = 1; // c\n/* b */\nconst b = 2;\n")
+        self.assertEqual(out, "const a = 1;\nconst b = 2;\n")
+
+    def test_regex_with_quotes_does_not_desync_the_scanner(self):
+        out = minify.minify_js('const r = /"[^"]*"/g; // c\nconst x = 1; // d\n')
+        self.assertIn('const r = /"[^"]*"/g;', out)
+        self.assertNotIn("// c", out)
+        self.assertNotIn("// d", out)
+
+    def test_regex_with_escaped_slash_is_preserved(self):
+        out = minify.minify_js("const r = /a\\/b/; // c\n")
+        self.assertIn("/a\\/b/", out)
+        self.assertNotIn("// c", out)
+
+    def test_division_is_not_treated_as_a_regex(self):
+        out = minify.minify_js("const x = a / b; // c\nconst y = 1 / 2;\n")
+        self.assertIn("a / b;", out)
+        self.assertIn("1 / 2;", out)
+        self.assertNotIn("// c", out)
+
+    def test_shipped_js_has_no_comments(self):
+        dist = (Path(minify.ROOT) / "dist" / "enhance.min.js").read_text(encoding="utf-8")
+        for line in dist.splitlines():
+            stripped = line.lstrip()
+            self.assertFalse(
+                stripped.startswith("//") or stripped.startswith("/*"),
+                line[:80],
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

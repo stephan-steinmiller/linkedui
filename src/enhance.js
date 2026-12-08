@@ -527,15 +527,16 @@
 
   /**
    * Autogrowing textareas (composer fields). CSS `field-sizing: content`
-   * handles it where supported — this keeps older browsers in sync and
-   * re-fits after programmatic value changes (event delegation, so it
-   * also covers textareas injected later, e.g. streamed chat apps).
+   * handles it where supported; this keeps older browsers in sync and
+   * covers textareas injected later (event delegation). A programmatic
+   * value change needs an `input` event to trigger a re-fit.
    * `<textarea data-lui-autogrow rows="1">`
    */
   function bindAutogrow() {
     const fit = (el) => {
+      const max = parseFloat(getComputedStyle(el).maxHeight);
       el.style.height = "auto";
-      el.style.height = Math.min(el.scrollHeight, 192) + "px";
+      el.style.height = Math.min(el.scrollHeight, Number.isFinite(max) ? max : 192) + "px";
     };
     document.addEventListener("input", (e) => {
       const el = e.target.closest?.("textarea[data-lui-autogrow]");
@@ -585,11 +586,21 @@
   /** @param {string} s raw text @returns {string} HTML-escaped */
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   function highlightVBA(line) {
-    return line.replace(VBA_TOKEN_RE, (m, str, com, num, kw) => {
-      const cls = str ? "tok-str" : com ? "tok-com" : num ? "tok-num" : kw ? "tok-kw" : null;
-      const t = esc(m);
-      return cls ? `<span class="${cls}">${t}</span>` : t;
-    });
+    // Escape the gaps between tokens too: String.replace only escapes matches,
+    // so `<`, `>` or `&` outside strings/comments would reach innerHTML raw.
+    let out = "";
+    let last = 0;
+    VBA_TOKEN_RE.lastIndex = 0;
+    let m;
+    while ((m = VBA_TOKEN_RE.exec(line))) {
+      out += esc(line.slice(last, m.index));
+      const cls = m[1] ? "tok-str" : m[2] ? "tok-com" : m[3] ? "tok-num" : m[4] ? "tok-kw" : null;
+      const t = esc(m[0]);
+      out += cls ? `<span class="${cls}">${t}</span>` : t;
+      last = m.index + m[0].length;
+    }
+    VBA_TOKEN_RE.lastIndex = 0;
+    return out + esc(line.slice(last));
   }
   /**
    * Highlight one HTML source line: comments, tags, attribute values.
@@ -723,8 +734,12 @@
    * @returns {string} HTML with token spans
    */
   function highlightCSSNums(s) {
-    return s.replace(/(-?\d*\.?\d+)(%|[a-zA-Z]+)?/g, (m, _n, _u, off, full) =>
-      off > 0 && full[off - 1] === "#" ? esc(m) : `<span class="tok-num">${esc(m)}</span>`);
+    return s.replace(/(-?\d*\.?\d+)(%|[a-zA-Z]+)?/g, (m, _n, _u, off, full) => {
+      const before = full.slice(0, off);
+      // Skip digits inside hex colors (#abc123) and identifiers (--x2).
+      if (/#[0-9a-fA-F]*$/.test(before) || /[\w-]$/.test(before)) return esc(m);
+      return `<span class="tok-num">${esc(m)}</span>`;
+    });
   }
   function highlightCodeBlocks() {
     document.querySelectorAll(".code-block pre > code:not([data-lui-hl])").forEach((code) => {

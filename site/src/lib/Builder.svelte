@@ -111,8 +111,8 @@
   let outRadius = $derived(
     shape === 'pill'
       ? `${d.baseBox} / pill`
-      : d.isSquircle && d.box !== d.baseBox
-        ? `${d.baseBox} → ${d.box}`
+      : d.isSquircle && d.compBox !== d.baseBox
+        ? `${d.baseBox} → ${d.compBox}`
         : d.baseBox
   );
 
@@ -213,6 +213,9 @@
 
   /** Load the active theme (chosen top-right) into the builder inputs. */
   function loadThemeIntoBuilder(): void {
+    // The live-preview option writes the draft onto the root. Clear those
+    // overrides first so the reads below see the real theme, not the draft.
+    clearVars(document.documentElement);
     let cs: CSSStyleDeclaration | null = null;
     try {
       cs = getComputedStyle(document.documentElement);
@@ -303,6 +306,7 @@
     } catch {
       /* ignore */
     }
+    let removeLoad = (): void => {};
     if (fromUrl) {
       dirty = true;
     } else {
@@ -315,13 +319,18 @@
         }
       };
       window.addEventListener('load', onLoad);
-      return () => window.removeEventListener('load', onLoad);
+      removeLoad = () => window.removeEventListener('load', onLoad);
     }
     // Theme change top-right → fill builder inputs with theme values.
+    // Registered in both paths: the URL path still needs it, and the normal
+    // path used to return early and never bind it.
     const onTheme = (): void => loadThemeIntoBuilder();
-    document.querySelectorAll('[data-lui-theme],[data-lui-mode]').forEach((sel) => {
-      sel.addEventListener('change', onTheme);
-    });
+    const themeSelects = document.querySelectorAll('[data-lui-theme],[data-lui-mode]');
+    themeSelects.forEach((sel) => sel.addEventListener('change', onTheme));
+    return () => {
+      removeLoad();
+      themeSelects.forEach((sel) => sel.removeEventListener('change', onTheme));
+    };
   });
 </script>
 

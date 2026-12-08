@@ -132,10 +132,19 @@ function mixHex(a: string, b: string, t: number): string {
   return `#${to(ch(16))}${to(ch(8))}${to(ch(0))}`;
 }
 
-/** Normalize a theme name to a valid `data-theme` slug. */
-export const slug = (s: string): string =>
-  (s || 'my-theme').toLowerCase().trim().replace(/[^a-z0-9-_]+/g, '-').replace(/^-+|-+$/g, '') ||
-  'my-theme';
+/** Normalize a theme name to a valid `data-theme` slug.
+ *  enhance.js only applies names matching /^[a-z][a-z0-9-]{0,39}$/, so a
+ *  leading digit gets a `t-` prefix and invalid characters become hyphens. */
+export const slug = (s: string): string => {
+  const base = (s || 'my-theme')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!base) return 'my-theme';
+  const named = /^[a-z]/.test(base) ? base : `t-${base}`;
+  return named.slice(0, 40);
+};
 
 /** Check `corner-shape: superellipse()` support (for radius compensation). */
 export const squirSupported = (): boolean =>
@@ -244,6 +253,7 @@ export function themeSnippet(name: string, d: DerivedTheme): string {
   const slugName = slug(name);
   let out =
     `[data-theme="${slugName}"] {\n` +
+    `  color-scheme: light;\n` +
     `  --lui-primary: ${d.primary};\n` +
     `  --lui-primary-hover: ${d.hoverHex};\n` +
     `  --lui-primary-hover: ${d.hover};\n` +

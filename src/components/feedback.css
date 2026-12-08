@@ -98,12 +98,12 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    /* Glyph stays 1.5rem but the hit area reaches 44px via padding. */
+    position: relative;
+    /* Glyph stays text-sized; ::after below grows the hit area to 44px. */
     width: var(--lui-check);
     height: var(--lui-check);
-    padding: 0.625rem;
-    margin: -0.625rem 0 -0.625rem auto;
     padding: 0;
+    margin: 0 0 0 auto;
     background: none;
     border: 0;
     border-radius: var(--lui-radius-full);
@@ -113,6 +113,17 @@
     line-height: 1;
     cursor: pointer;
     opacity: 0.6;
+  }
+  /* Invisible touch target, 2.75rem, centered on the glyph. The glyph and
+     its hover/focus paint stay at --lui-check, so the chip does not grow. */
+  .chip [data-lui-chip-close]::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 2.75rem;
+    height: 2.75rem;
+    transform: translate(-50%, -50%);
   }
   .chip [data-lui-chip-close]:hover {
     opacity: 1;

@@ -214,6 +214,9 @@ function text(html: string): string {
 
 /** Parse one wiki-src.html document into groups + flat page list. */
 export function parseWiki(source: string): { groups: WikiGroup[]; flat: RawPage[]; dialogs: string } {
+  // Normalize line endings first: the regexes below use `$`/`.` and a CRLF
+  // checkout would leave a trailing `\r` on every line, so no heading matches.
+  source = source.replace(/\r\n?/g, '\n');
   const parts = source.split('  </main>');
   const main = parts[0];
   const dialogs = parts
@@ -261,8 +264,11 @@ export function parseWiki(source: string): { groups: WikiGroup[]; flat: RawPage[
     } else {
       const hi = heads.findIndex((h) => h.level === '2' && h.hid === g.id);
       const nxt = heads.find((h, k) => h.level === '2' && k > hi);
-      const end = nxt ? heads.indexOf(nxt) : lines.length;
-      let body = lines.slice(hi + 1, end).join('\n');
+      // `hi` and `nxt` index the `heads` array; the body slice needs line
+      // numbers. Using the indices directly made every h2-only page empty
+      // (and the last one swallow the rest of the document).
+      const end = nxt ? nxt.i : lines.length;
+      let body = hi < 0 ? '' : lines.slice(heads[hi].i + 1, end).join('\n');
       body = body.replace(FOOTER_RE, '').trim() + '\n';
       g.pages = [{ slug: g.id, title: g.label, subtitle: null, heading: '', body, keepHeading: false }];
     }

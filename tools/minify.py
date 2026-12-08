@@ -169,15 +169,43 @@ def count_rules(text):
 
 
 # --------------------------------------------------------------------------
-# JS: conservative (comments + blank lines only — no line joining, ASI-safe)
+# JS: conservative (comments + blank lines only, no line joining, ASI-safe)
 # --------------------------------------------------------------------------
 
-def minify_js(text):
-    """Strip // and /* */ comments with string awareness; collapse blank lines.
+def _regex_allowed(buf):
+    """Heuristic: does the `/` at the current position start a regex literal?
 
-    Constraint: no regex literals containing // or /* (e.g. /a\\/b/ is fine,
-    /\\/\\// is not) - the scanner cannot tell them from comments.
-    Blank lines inside multiline template literals are preserved."""
+    A regex may follow an operator, an opener, a separator or one of a few
+    keywords (`return /x/`). After an identifier, number, `)` or `]` the
+    slash is division. `++`/`--` before the slash means division too.
+    """
+    j = len(buf) - 1
+    while j >= 0 and buf[j] in " \t\r\n":
+        j -= 1
+    if j < 0:
+        return True
+    ch = buf[j]
+    if ch in "+-" and j > 0 and buf[j - 1] == ch:
+        return False
+    if ch in "([{=,:;!&|?+-*%<>^~":
+        return True
+    k = j
+    while k >= 0 and (buf[k].isalnum() or buf[k] in "_$"):
+        k -= 1
+    word = "".join(buf[k + 1:j + 1])
+    return word in {
+        "return", "typeof", "instanceof", "in", "of", "new", "delete",
+        "void", "throw", "case", "do", "else", "yield", "await",
+    }
+
+
+def minify_js(text):
+    """Strip // and /* */ comments and collapse blank lines.
+
+    String and regex aware: regex literals are recognized by context and
+    copied verbatim, so a quote (or //) inside a regex cannot desynchronize
+    the scanner. Blank lines inside multiline template literals are preserved.
+    """
     out_lines = []
     i, n = 0, len(text)
     in_str = None  # None | quote char
@@ -220,6 +248,35 @@ def minify_js(text):
         elif c == "/" and nxt == "/":
             in_line = True
             i += 2
+        elif c == "/" and _regex_allowed(buf):
+            # Regex literal: copy it verbatim (quotes and // inside are data).
+            buf.append(c)
+            i += 1
+            in_class = False
+            while i < n:
+                d = text[i]
+                if d == "\\":
+                    buf.append(d)
+                    if i + 1 < n:
+                        buf.append(text[i + 1])
+                        i += 2
+                    else:
+                        i += 1
+                    continue
+                if d == "\n":
+                    break  # unterminated regex: let the normal loop handle it
+                buf.append(d)
+                i += 1
+                if in_class:
+                    if d == "]":
+                        in_class = False
+                elif d == "[":
+                    in_class = True
+                elif d == "/":
+                    while i < n and text[i].isalpha():
+                        buf.append(text[i])
+                        i += 1
+                    break
         else:
             buf.append(c)
             i += 1

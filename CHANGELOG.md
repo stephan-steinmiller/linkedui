@@ -35,7 +35,7 @@ Run `python tools/minify.py` after any change in `src/` to regenerate `dist/`.
   your own themes work with the site's switcher. Other values are still ignored.
 - `--theme` builds keep the `:root` base rules. Before, a single-theme build could lose base values
   such as `--lui-density-y`.
-- The minified CSS is 94.6 KB (14.3 KB gzip), down from 100.8 KB (14.4 KB gzip): the six dark blocks
+- The minified CSS is 94.8 KB (14.3 KB gzip), down from 100.8 KB (14.4 KB gzip): the six dark blocks
   are now one mapping.
 - Dialog: a click on the dialog's own padding no longer closes it; only the backdrop does.
 - Popover: ArrowDown and ArrowUp on the trigger open the menu and focus the first or last item;
@@ -57,6 +57,19 @@ Run `python tools/minify.py` after any change in `src/` to regenerate `dist/`.
 
 ### Fixed
 
+- Wiki: the parser normalizes CRLF, so the site builds on Windows; h2-only pages keep
+  their own body (they were empty, and the last one swallowed the rest of the document).
+  `npm run check:site` guards both regressions.
+- Builder: the theme switcher refills the builder on a normal page load, Reset reads the
+  active theme instead of the live draft, exports set `color-scheme: light`, and theme
+  names are normalized to the exact pattern `enhance.js` accepts.
+- Code highlighting: VBA output escapes `<`, `>` and `&` outside strings/comments; CSS
+  hex colors and identifiers no longer tint their digits.
+- Chips: the close button's hit area reaches 44px without growing the chip.
+- `tools/minify.py`: JS comment stripping is regex-aware, so `dist/enhance.min.js` ships
+  without comments; the suite now has 28 minifier tests.
+- `tools/browser-tests.cjs`: finds Chrome on Windows, and a missing `site/build/wiki`
+  directory is a skip instead of a crash.
 - Dark mode: outline buttons used the light-mode text color, because `--lui-secondary` was missing
   from every dark block. Each theme now defines its own.
 - Dark mode: alert, badge and toast tints mixed each tone at 50 % into black, which left light

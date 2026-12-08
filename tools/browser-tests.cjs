@@ -32,6 +32,10 @@ const CHROME_CANDIDATES = [
   '/usr/bin/google-chrome-stable',
   '/usr/bin/chromium',
   '/usr/bin/chromium-browser',
+  // Windows (the default install paths; no fixed drive letter assumptions).
+  process.env.PROGRAMFILES && path.join(process.env.PROGRAMFILES, 'Google/Chrome/Application/chrome.exe'),
+  process.env['PROGRAMFILES(X86)'] && path.join(process.env['PROGRAMFILES(X86)'], 'Google/Chrome/Application/chrome.exe'),
+  process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe'),
 ].filter(Boolean);
 const WCAG_AA_TEXT = 4.5;
 const WCAG_NONTEXT = 3; // WCAG 1.4.11: control boundaries, fills, tracks and focus rings
@@ -219,6 +223,10 @@ const FIXTURES = {
     <div class="alert c-alert-danger" data-tone="danger"><span>Err</span></div>
     <a class="c-link" href="#x">Link</a></main>`, { theme, mode }),
   toast: page(''),
+  code: page(`<figure class="code-block" data-lang="vba"><pre><code id="vba">If x &lt;b Then y = 1</code></pre></figure>
+    <figure class="code-block" data-lang="css"><pre><code id="css">a {
+  color: #abc123;
+}</code></pre></figure>`),
   nontext: (theme, mode) => page(`<main class="lui-container" style="display:grid;gap:1rem">
     <label class="field"><span>Text</span><input id="t1" type="text" value="x"></label>
     <label class="field"><span>Select</span><select id="s1"><option>one</option></select></label>
@@ -277,9 +285,12 @@ function themeChecks() {
 
 function langChecks() {
   if (!fs.existsSync(SITE_BUILD)) return skip('prerendered <html lang> matches the route', 'no site/build');
+  const wikiDir = path.join(SITE_BUILD, 'wiki');
   const htmlFiles = [
     ...fs.readdirSync(SITE_BUILD).filter((f) => f.endsWith('.html')).map((f) => f),
-    ...fs.readdirSync(path.join(SITE_BUILD, 'wiki')).filter((f) => f.endsWith('.html')).map((f) => path.join('wiki', f)),
+    ...(fs.existsSync(wikiDir)
+      ? fs.readdirSync(wikiDir).filter((f) => f.endsWith('.html')).map((f) => path.join('wiki', f))
+      : []),
   ];
   const bad = [];
   for (const rel of htmlFiles) {
@@ -446,6 +457,16 @@ async function browserChecks(chromePath, fixtureDir, siteBase) {
     const back = await b.evaluate(`document.activeElement.tagName`);
     check('popover: Escape closes an open menu and returns focus to trigger', wasOpen && popClosed && back === 'SUMMARY', `open-before=${wasOpen} focus=${back}`);
 
+    // --- Code highlighting: raw `<` in VBA text stays text; hex digits stay plain ---
+    await b.navigate(fixture('code.html', FIXTURES.code));
+    const vba = await b.evaluate(`(() => {
+      const el = document.getElementById('vba');
+      return { html: el.innerHTML, tags: el.querySelectorAll('b').length };
+    })()`);
+    check('code: VBA text outside strings/comments is escaped', vba.html.includes('&lt;b') && vba.tags === 0, vba.html.slice(0, 80));
+    const cssHtml = await b.evaluate(`document.getElementById('css').innerHTML`);
+    check('code: CSS hex colors do not highlight their digits', !cssHtml.includes('tok-num'), cssHtml.slice(0, 120));
+
     // --- Toasts: danger is an alert; hovering holds the auto-dismiss ---
     await b.navigate(fixture('toast.html', FIXTURES.toast));
     const roles = await b.evaluate(`(() => {
@@ -550,7 +571,10 @@ async function browserChecks(chromePath, fixtureDir, siteBase) {
     } else {
       const pages = [];
       for (const f of fs.readdirSync(SITE_BUILD)) if (f.endsWith('.html')) pages.push(f);
-      for (const f of fs.readdirSync(path.join(SITE_BUILD, 'wiki'))) if (f.endsWith('.html')) pages.push(`wiki/${f}`);
+      const wikiDir = path.join(SITE_BUILD, 'wiki');
+      if (fs.existsSync(wikiDir)) {
+        for (const f of fs.readdirSync(wikiDir)) if (f.endsWith('.html')) pages.push(`wiki/${f}`);
+      }
       await b.viewport(375, 800, true);
       const bad = [];
       for (const rel of pages) {

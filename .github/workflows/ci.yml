@@ -28,6 +28,7 @@ jobs:
         run: |
           npm ci
           npm run check
+          npm run check:site
           npm run build
 
       - name: Browser checks (behavior, contrast, lang, mobile overflow)
